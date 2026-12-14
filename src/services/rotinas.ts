@@ -5,6 +5,22 @@ import Viagem from "../interfaces/Viagem";
 const db = admin.firestore();
 
 export default class Rotinas {
+    private static readonly AUTOR_AUTOMACAO = "Automação do sistema";
+
+    private static readonly STATUS_FINALIZADOS_OU_POS_PRESTACAO = [
+        "Cancelar",
+        "Cancelada",
+        "Reprovada",
+        "Pendente prestação de contas",
+        "Prestação de contas enviada",
+        "Pendente financeiro",
+        "Desconto programado",
+        "Reembolso programado",
+        "Reembolso pago",
+        "Sem pendências",
+        "Concluída",
+    ];
+
     static async checarViagens() {
         try {
             // 1) Formata a data de ontem como dd/MM/yyyy
@@ -24,6 +40,11 @@ export default class Rotinas {
 
             // 3)Para cada viagem, verifica se existe alguma prestação
             for (const viagemDoc of viagensFinalizando.docs) {
+                const viagemData = viagemDoc.data() as Viagem;
+                if (this.STATUS_FINALIZADOS_OU_POS_PRESTACAO.includes(viagemData.status)) {
+                    continue;
+                }
+
                 const viagemId = viagemDoc.id;
                 const prestacoesSnap = await db
                     .collection("PRESTACOES")
@@ -34,6 +55,7 @@ export default class Rotinas {
                 if (prestacoesSnap.empty) {
                     await viagemDoc.ref.update({
                         status: "Pendente prestação de contas",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                     //envia notificação para prestação de contas
                     await db.collection("mail").add({
@@ -142,6 +164,14 @@ export default class Rotinas {
                 .get();
 
             for (const viagemDoc of viagensComecando.docs) {
+                const viagemData = viagemDoc.data() as Viagem;
+                if (
+                    viagemData.dataVolta === dataOntem ||
+                    this.STATUS_FINALIZADOS_OU_POS_PRESTACAO.includes(viagemData.status)
+                ) {
+                    continue;
+                }
+
                 const viagemId = viagemDoc.id;
                 const adiantamentoSnap = await db
                     .collection("ADIANTAMENTOS")
@@ -150,10 +180,12 @@ export default class Rotinas {
                 if (adiantamentoSnap.empty) {
                     await viagemDoc.ref.update({
                         status: "Sem adiantamento",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                 } else {
                     await viagemDoc.ref.update({
                         status: "Com adiantamento",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                 }
             }
@@ -315,6 +347,7 @@ export default class Rotinas {
                 if (this.passouDoisDias(viagem.dataVolta)) {
                     await viagemDoc.ref.update({
                         status: "Concluída",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                 }
             }
@@ -330,6 +363,7 @@ export default class Rotinas {
                 if (this.passouTresDias(viagem.dataVolta)) {
                     await viagemDoc.ref.update({
                         status: "Concluída",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                 }
             }

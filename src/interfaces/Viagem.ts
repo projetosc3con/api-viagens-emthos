@@ -28,4 +28,5 @@ export default interface Viagem {
     horaIda?: string;
     horaVolta?: string;
     justificativa: string;
+    uuid?: string;
 }

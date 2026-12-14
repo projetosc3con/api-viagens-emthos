@@ -20,6 +20,10 @@ class Rotinas {
                 .get();
             // 3)Para cada viagem, verifica se existe alguma prestação
             for (const viagemDoc of viagensFinalizando.docs) {
+                const viagemData = viagemDoc.data();
+                if (this.STATUS_FINALIZADOS_OU_POS_PRESTACAO.includes(viagemData.status)) {
+                    continue;
+                }
                 const viagemId = viagemDoc.id;
                 const prestacoesSnap = await db
                     .collection("PRESTACOES")
@@ -29,6 +33,7 @@ class Rotinas {
                 if (prestacoesSnap.empty) {
                     await viagemDoc.ref.update({
                         status: "Pendente prestação de contas",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                     //envia notificação para prestação de contas
                     await db.collection("mail").add({
@@ -135,6 +140,11 @@ class Rotinas {
                 .where("dataIda", "==", dataOntem)
                 .get();
             for (const viagemDoc of viagensComecando.docs) {
+                const viagemData = viagemDoc.data();
+                if (viagemData.dataVolta === dataOntem ||
+                    this.STATUS_FINALIZADOS_OU_POS_PRESTACAO.includes(viagemData.status)) {
+                    continue;
+                }
                 const viagemId = viagemDoc.id;
                 const adiantamentoSnap = await db
                     .collection("ADIANTAMENTOS")
@@ -143,11 +153,13 @@ class Rotinas {
                 if (adiantamentoSnap.empty) {
                     await viagemDoc.ref.update({
                         status: "Sem adiantamento",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                 }
                 else {
                     await viagemDoc.ref.update({
                         status: "Com adiantamento",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                 }
             }
@@ -307,6 +319,7 @@ class Rotinas {
                 if (this.passouDoisDias(viagem.dataVolta)) {
                     await viagemDoc.ref.update({
                         status: "Concluída",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                 }
             }
@@ -321,6 +334,7 @@ class Rotinas {
                 if (this.passouTresDias(viagem.dataVolta)) {
                     await viagemDoc.ref.update({
                         status: "Concluída",
+                        uuid: this.AUTOR_AUTOMACAO,
                     });
                 }
             }
@@ -349,4 +363,18 @@ class Rotinas {
         return diffDias >= 3;
     }
 }
+Rotinas.AUTOR_AUTOMACAO = "Automação do sistema";
+Rotinas.STATUS_FINALIZADOS_OU_POS_PRESTACAO = [
+    "Cancelar",
+    "Cancelada",
+    "Reprovada",
+    "Pendente prestação de contas",
+    "Prestação de contas enviada",
+    "Pendente financeiro",
+    "Desconto programado",
+    "Reembolso programado",
+    "Reembolso pago",
+    "Sem pendências",
+    "Concluída",
+];
 exports.default = Rotinas;
