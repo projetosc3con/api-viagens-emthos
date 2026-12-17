@@ -352,15 +352,36 @@ export default class Rotinas {
                 }
             }
 
-            // VERIFICA CONCLUSAO CONTRATO 4600685412 (PENDENTE PRESTAÇÃO DE CONTAS >= 3 DIAS)
-            const pendentePrestacaoContrato = await db
-                .collection("VIAGENS")
-                .where("contrato", "==", "4600685412")
-                .where("status", "==", "Pendente prestação de contas")
-                .get();
-            for (const viagemDoc of pendentePrestacaoContrato.docs) {
+            // VERIFICA CONCLUSAO CONTRATO 4600685412 (STATUS != CONCLUÍDA/CANCELADA/CANCELAR E dataVolta >= 3 DIAS)
+            const statusIgnoradosContrato = ["Concluída", "Cancelada", "Cancelar"];
+            let viagensContratoDocs;
+            try {
+                const pendentePrestacaoContrato = await db
+                    .collection("VIAGENS")
+                    .where("contrato", "==", "4600685412")
+                    .where("status", "not-in", statusIgnoradosContrato)
+                    .get();
+                viagensContratoDocs = pendentePrestacaoContrato.docs;
+            } catch (indexErr: any) {
+                if (indexErr?.code === 9) {
+                    console.warn(
+                        "Índice composto (contrato + status) ainda não criado no Firestore; usando fallback em memória:",
+                        indexErr.message
+                    );
+                    const snap = await db
+                        .collection("VIAGENS")
+                        .where("contrato", "==", "4600685412")
+                        .get();
+                    viagensContratoDocs = snap.docs.filter(
+                        (doc) => !statusIgnoradosContrato.includes((doc.data() as Viagem).status)
+                    );
+                } else {
+                    throw indexErr;
+                }
+            }
+            for (const viagemDoc of viagensContratoDocs) {
                 const viagem = viagemDoc.data() as Viagem;
-                if (this.passouTresDias(viagem.dataVolta)) {
+                if (viagem.dataVolta && this.passouTresDias(viagem.dataVolta)) {
                     await viagemDoc.ref.update({
                         status: "Concluída",
                         uuid: this.AUTOR_AUTOMACAO,
